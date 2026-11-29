@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     chat_effort: Effort = "medium"
     extraction_effort: Effort = "high"
     max_output_tokens: int = 64000
+    # RAG híbrido: trechos do PPC por pergunta (complexas e "faltou algo" vão ao PPC inteiro); false = PPC inteiro
+    rag_enabled: bool = True
 
     # Limite do modelo gratuito (0 desliga); a chave do aluno tem limite próprio
     rate_limit_per_hour: int = 30  # perguntas por IP

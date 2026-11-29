@@ -2,9 +2,15 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Literal, TypedDict
 
 from src.modules.knowledge.services.knowledge_base import KnowledgeBase
+from src.modules.knowledge.services.retrieval import (
+    NEED_FULL_MARKER,
+    get_index,
+    needs_full_context,
+)
 from src.modules.response.services.prompts import system_instructions
 from src.modules.response.services.providers import ChatProvider, StreamEvent
 from src.modules.shared.services.courses import get_registry
+from src.modules.shared.services.settings import get_settings
 
 __all__ = ["ChatSession", "HistoryTurn", "StreamEvent", "strip_perfil"]
 
@@ -34,9 +40,10 @@ class HistoryTurn(TypedDict, total=False):
 class ChatSession:
     """Uma conversa multi-turno sobre o PPC, respondida por qualquer provedor de IA.
 
-    O PPC inteiro vai como contexto em toda pergunta (o Claude o guarda em cache de 5 min; os outros
-    provedores reaproveitam sozinhos a entrada repetida). O histórico é texto puro, então a conversa pode
-    trocar de IA no meio.
+    Contexto de cada pergunta (RAG híbrido, `retrieval.py`): o currículo estruturado + as páginas do PPC ligadas
+    à pergunta (uns 15 mil tokens em vez de 60 a 140 mil). Perguntas complexas vão direto ao PPC inteiro, e se o
+    modelo sinalizar que faltou algo nos trechos a pergunta é refeita com o PPC inteiro, sem o aluno ver o sinal.
+    O histórico é texto puro, então a conversa pode trocar de IA no meio.
 
     A API é sem estado: cada requisição cria uma sessão com o `history` enviado pelo navegador.
     É assíncrona para que uma resposta possa ser interrompida a qualquer momento cancelando a task que
@@ -44,9 +51,12 @@ class ChatSession:
     """
 
     def __init__(self, knowledge_base: KnowledgeBase, provider: ChatProvider,
-                 history: Sequence[HistoryTurn] = ()):
+                 history: Sequence[HistoryTurn] = (), rag: bool | None = None):
         self.knowledge_base = knowledge_base
         self.provider = provider
+        self.rag = get_settings().rag_enabled if rag is None else rag
+        self.previous_questions = [turn["text"] for turn in history if turn["role"] == "user"]
+        self.context_used = ""  # "trechos", "inteiro" ou "trechos→inteiro" (para os registros)
         self.messages: list[dict] = [
             {
                 "role": turn["role"],
@@ -87,15 +97,57 @@ class ChatSession:
         self.messages.append({"role": "user", "content": self._user_content(question, focus, perfil)})
         parts = []
         try:
-            async for kind, text in self.provider.stream(self.system, self.context, self.messages):
-                if kind == "text":
-                    parts.append(text)
-                yield kind, text
+            if self.rag and not needs_full_context(question):
+                retrieved = get_index(self.knowledge_base).retrieve(question, focus, self.previous_questions)
+                self.context_used = "trechos"
+                escalate = False
+                async for kind, text in self._stream_excerpts(retrieved.context):
+                    if kind == "escalate":
+                        escalate = True
+                        break
+                    if kind == "text":
+                        parts.append(text)
+                    yield kind, text
+                if escalate:
+                    self.context_used = "trechos→inteiro"
+                    async for kind, text in self.provider.stream(self.system, self.context, self.messages):
+                        if kind == "text":
+                            parts.append(text)
+                        yield kind, text
+            else:
+                self.context_used = "inteiro"
+                async for kind, text in self.provider.stream(self.system, self.context, self.messages):
+                    if kind == "text":
+                        parts.append(text)
+                    yield kind, text
         except BaseException:
             # Inclui o cancelamento: mantém o histórico válido (sempre user/assistant alternados)
             self.messages.pop()
             raise
         self.messages.append({"role": "assistant", "content": "".join(parts)})
+
+    async def _stream_excerpts(self, context: str) -> AsyncIterator[tuple[str, str]]:
+        """Resposta com os trechos. Segura o começo do texto até saber se é o pedido do PPC inteiro
+        (`NEED_FULL_MARKER`): nesse caso devolve ("escalate", "") e o aluno nunca vê o sinal."""
+        events = self.provider.stream(self.system, context, self.messages)
+        held, decided = "", False
+        try:
+            async for kind, text in events:
+                if kind != "text" or decided:
+                    yield kind, text
+                    continue
+                held += text
+                start = held.lstrip()
+                if start.startswith(NEED_FULL_MARKER):
+                    yield "escalate", ""
+                    return
+                if len(start) >= len(NEED_FULL_MARKER) or not NEED_FULL_MARKER.startswith(start):
+                    decided = True
+                    yield "text", held
+            if not decided and held:
+                yield ("escalate", "") if held.strip() == NEED_FULL_MARKER else ("text", held)
+        finally:
+            await events.aclose()
 
     @property
     def answered_by(self) -> tuple[str, int | None]:
