@@ -34,7 +34,7 @@ class HistoryTurn(TypedDict, total=False):
 class ChatSession:
     """Uma conversa multi-turno sobre o PPC, respondida por qualquer provedor de IA.
 
-    O PPC inteiro vai como contexto em toda pergunta (o Claude o guarda em cache de 1 h; os outros
+    O PPC inteiro vai como contexto em toda pergunta (o Claude o guarda em cache de 5 min; os outros
     provedores reaproveitam sozinhos a entrada repetida). O histórico é texto puro, então a conversa pode
     trocar de IA no meio.
 

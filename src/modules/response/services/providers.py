@@ -74,7 +74,12 @@ class ChatProvider(Protocol):
 
 
 class AnthropicProvider:
-    """O Claude, como antes: PPC em cache de 1 h, raciocínio resumido e reserva em caso de recusa."""
+    """O Claude: PPC em cache de 5 min, raciocínio resumido e reserva em caso de recusa.
+
+    Cache de 5 min e não de 1 h: gravar custa 1,25x o preço de entrada (o de 1 h custa 2x) e, com perguntas
+    espalhadas entre cursos e horários, quase nunca há uma segunda pergunta do mesmo curso para aproveitar.
+    Numa rajada (uma turma perguntando junto) cada uso renova os 5 minutos.
+    """
 
     private_ok = True
 
@@ -97,11 +102,11 @@ class AnthropicProvider:
                 # "summarized" devolve um resumo legível do raciocínio, mostrado enquanto o modelo pensa
                 thinking={"type": "adaptive", "display": "summarized"},
                 output_config={"effort": self.effort},
-                # Segundo ponto de cache no fim do histórico; o PPC tem o seu, de 1 h
+                # Segundo ponto de cache no fim do histórico; o PPC tem o seu (ambos de 5 min)
                 cache_control={"type": "ephemeral"},
                 system=[
                     {"type": "text", "text": system},
-                    {"type": "text", "text": context, "cache_control": {"type": "ephemeral", "ttl": "1h"}},
+                    {"type": "text", "text": context, "cache_control": {"type": "ephemeral"}},
                 ],
                 messages=messages,
             ) as stream:

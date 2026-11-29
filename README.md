@@ -21,7 +21,7 @@ PDF ──► texto limpo com [Página N] ────────────�
    └──► Claude extrai o currículo (JSON validado com Pydantic)   │
               └──► grafo de pré-requisitos (cálculo local) ──────┤
                                                                  ▼
-                        system prompt = instruções + currículo/grafo + PPC completo (cache de 1 h)
+                        system prompt = instruções + currículo/grafo + PPC completo (cache de 5 min)
                                                                  ▼
                                                chat multi-turno com streaming
 ```
@@ -38,7 +38,7 @@ PDF ──► texto limpo com [Página N] ────────────�
    libera, o que uma reprovação trava, cadeia crítica do curso, disciplinas-gargalo e um **índice de
    complexidade estimada** (0–10), que combina profundidade na cadeia (35%), base acumulada (25%), semestre (25%) e carga horária (15%).
 3. **Chat** (`ChatSession`): o system prompt leva as instruções, o currículo com o grafo e o PPC completo.
-   O bloco grande tem cache de 1 h; o histórico também é cacheado a cada turno. O modelo cita `[Página N]`
+   O bloco grande tem cache de 5 min (renovado a cada uso); o histórico também é cacheado a cada turno. O modelo cita `[Página N]`
    e separa o que está no PPC do que é inferência (dificuldade, por exemplo).
 
 ### Modelos de IA
@@ -75,8 +75,9 @@ O aluno escolhe quem responde num seletor discreto no campo de pergunta ("Gratui
 - Padrão do Claude (2 perguntas por dia no gratuito): **Claude Opus 5.5** (`claude-opus-5-5`) pela API da Anthropic, com esforço `medium` no chat e `high` na extração.
 - Se o modelo recusar uma pergunta, o middleware do SDK repete a requisição no `FALLBACK_MODEL` (Opus 4.8).
 - Custo aproximado (Opus 5.5: US$ 4 / 1M tokens de entrada, US$ 20 / 1M de saída, US$ 0,20 / 1M lidos do cache):
-  cada pergunta lê ~140 mil tokens do cache (~US$ 0,03) mais a resposta. A primeira pergunta de cada hora grava o
-  cache de 1 h (2× o preço de entrada, ~US$ 1,10). Confira os valores atuais em <https://www.anthropic.com/pricing>.
+  cada pergunta lê o PPC do cache (10% do preço de entrada) mais a resposta. O cache dura 5 min e se renova a cada
+  uso; gravá-lo custa 1,25× o preço de entrada. Com pouco movimento quase toda pergunta grava o cache, por isso
+  ele é de 5 min e não de 1 h (que custa 2× para gravar). Confira os valores em <https://www.anthropic.com/pricing>.
 - O chat mostra no terminal quantos tokens vieram do cache, para você conferir; a API devolve o mesmo em `usage` no `/chat`.
 - Para gastar menos, use os modelos do `.env-example` (Haiku 5.5 no chat): em teste, cerca de 1 centavo de dólar por pergunta.
 
