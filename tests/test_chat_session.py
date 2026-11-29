@@ -88,3 +88,10 @@ async def test_rag_can_be_turned_off(kb):
     provider = ScriptedProvider(["ok"])
     await collect(ChatSession(kb, provider, rag=False), "Qual a frequência mínima?")
     assert provider.contexts == [kb.full_context]
+
+
+async def test_question_about_two_disciplines_goes_to_full_ppc(kb):
+    provider = ScriptedProvider(["ok"])
+    question = "Posso cursar Arquitetura de Software junto com Programação Orientada a Objetos?"
+    await collect(ChatSession(kb, provider, rag=True), question)
+    assert provider.contexts == [kb.full_context]

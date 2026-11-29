@@ -97,8 +97,10 @@ class ChatSession:
         self.messages.append({"role": "user", "content": self._user_content(question, focus, perfil)})
         parts = []
         try:
-            if self.rag and not needs_full_context(question):
-                retrieved = get_index(self.knowledge_base).retrieve(question, focus, self.previous_questions)
+            index = get_index(self.knowledge_base) if self.rag else None
+            # Perguntas complexas ou sobre duas ou mais disciplinas vão direto ao PPC inteiro
+            if index and not needs_full_context(question) and len(index.mentioned(question)) < 2:
+                retrieved = index.retrieve(question, focus, self.previous_questions)
                 self.context_used = "trechos"
                 escalate = False
                 async for kind, text in self._stream_excerpts(retrieved.context):

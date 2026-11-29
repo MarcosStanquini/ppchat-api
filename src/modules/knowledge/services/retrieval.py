@@ -36,6 +36,8 @@ _COMPLEX = re.compile(
     r"\b(compar\w*|diferen[cç]\w*|competenc\w*|habilidade\w*|plano de estudo\w*|planej\w*|monte\w*|"
     r"quanto tempo (levaria|leva|demora)|levaria|e se\b|cenario\w*|simul\w*|todas? as regras|resum\w* (do|o) ppc)",
 )
+# Duas disciplinas numeradas na mesma frase ("reprovei em Cálculo 1 e Física 1"): raciocínio entre disciplinas
+_TWO_NUMBERED = re.compile(r"\b\d+\s+e\s+[^?.!]*\b\d+\b")
 _LONG_QUESTION = 220  # caracteres
 
 
@@ -47,7 +49,7 @@ def normalize(text: str) -> str:
 def needs_full_context(question: str) -> bool:
     """Pergunta complexa (comparar, planejar, hipóteses, competências) ou longa: usar o PPC inteiro."""
     text = normalize(question)
-    return len(text) > _LONG_QUESTION or bool(_COMPLEX.search(text))
+    return len(text) > _LONG_QUESTION or bool(_COMPLEX.search(text) or _TWO_NUMBERED.search(text))
 
 
 def _stem(word: str) -> str:

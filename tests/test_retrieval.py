@@ -54,6 +54,7 @@ def test_complex_questions_go_to_the_full_ppc():
         "Trabalho de dia e só consigo fazer 3 disciplinas por semestre. Quanto tempo levaria para me formar?",
         "E se eu reprovar em duas disciplinas no mesmo semestre?",
         "Monte um plano de estudos para eu me formar mais rápido",
+        "Reprovei em Cálculo 1 e Física 1. Qual o impacto na sequência de estruturas?",
     ):
         assert needs_full_context(question), question
 

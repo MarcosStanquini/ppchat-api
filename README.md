@@ -70,6 +70,22 @@ O aluno escolhe quem responde num seletor discreto no campo de pergunta ("Gratui
 - Num teste com 8 perguntas reais, o Gemini Flash-Lite respondeu todas em 2 a 3 s até a primeira palavra, com
   qualidade parecida com a do Claude Haiku; o Gemini Flash demorou de 5 a 55 s e falhou 3 vezes, por isso ficou de fora.
 
+### Contexto de cada pergunta (RAG híbrido)
+
+Em vez de mandar o PPC inteiro (60 a 140 mil tokens) em toda pergunta, o PPChat manda o **currículo estruturado**
+(disciplinas, pré-requisitos, cargas, cadeias de atraso) **mais até 14 páginas do PPC** ligadas à pergunta, uns 15 a
+22 mil tokens (`src/modules/knowledge/services/retrieval.py`):
+- o plano de ensino de cada disciplina citada (pelo nome, código ou sigla, ex. "apoo") ou em foco;
+- busca por palavras (BM25, sem acento, radical simples); as 4 páginas mais relevantes trazem também a seguinte;
+- em perguntas de continuação, a busca usa também as 2 perguntas anteriores da conversa.
+
+Vão direto ao **PPC inteiro**: perguntas complexas (comparar, planejar, "e se", competências, "quanto tempo
+levaria"), longas, ou sobre duas ou mais disciplinas. Se o modelo responder só o sinal `<<PPC_COMPLETO>>` (faltou
+algo nos trechos), a pergunta é refeita com o PPC inteiro sem o aluno ver o sinal.
+
+Numa bateria de 46 perguntas reais e difíceis (Gemini Flash-Lite), o híbrido empatou com o PPC inteiro em 43,
+mandando ~4× menos tokens e começando a responder mais rápido. `RAG_ENABLED=false` volta ao PPC inteiro.
+
 ### Claude: modelo e custo
 
 - Padrão do Claude (2 perguntas por dia no gratuito): **Claude Opus 5.5** (`claude-opus-5-5`) pela API da Anthropic, com esforço `medium` no chat e `high` na extração.
@@ -219,6 +235,7 @@ O plano gratuito dorme após 15 min sem uso; o primeiro acesso depois disso leva
 | `LOG_SECRET` | — | chave do código diário de visitante; obrigatória com `DATABASE_URL` |
 | `ANTHROPIC_ADMIN_KEY` | — | chave de administração da Anthropic, só para os custos no `/admin`; vazio = cartão "não configurado" |
 | `LOG_RETENTION_DAYS` | `180` | dias até os registros serem apagados |
+| `RAG_ENABLED` | `true` | trechos do PPC por pergunta (RAG híbrido); `false` = PPC inteiro em toda pergunta |
 
 ## Estrutura
 
